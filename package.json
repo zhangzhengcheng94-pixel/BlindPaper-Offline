@@ -1,0 +1,23 @@
+{
+  "name": "blindpaper-offline",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Offline preflight checks for anonymous peer review",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:ui": "node test/browser.mjs"
+  },
+  "dependencies":{
+    "fflate":"0.8.4",
+    "pdf-lib":"1.17.1",
+    "pdfjs-dist":"6.5.438",
+    "saxes":"6.0.0"
+  },
+  "devDependencies":{
+    "esbuild":"0.28.1",
+    "playwright":"1.60.0"
+  }
+}

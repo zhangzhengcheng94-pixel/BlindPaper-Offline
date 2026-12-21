@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+*.zip
+*.docx
+*.xlsx
+*.pptx
+*.pdf
+.env*
+.DS_Store
