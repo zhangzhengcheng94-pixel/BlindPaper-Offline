@@ -70,6 +70,16 @@ for (const type of [chromium, webkit]) {
     await btn.click();
     await ready();
     assert.match(await btn.innerText(), /Save copy/);
+    await get("#keywords").fill("Changed Name");
+    assert.ok(await btn.isDisabled());
+    assert.ok(await get("#export").isDisabled());
+    await get("#keywords").fill(
+      Array.from({ length: 21 }, (_, i) => "word" + i).join(","),
+    );
+    await get("#rescan").click();
+    assert.match(await get("#notice").innerText(), /20/);
+    await get("#keywords").fill("Example Person");
+    assert.ok(await get("#export").isEnabled());
     const data = await download(btn);
     const clean = await PDFDocument.load(data, { updateMetadata: false });
     assert(!clean.getAuthor());
@@ -121,6 +131,8 @@ for (const type of [chromium, webkit]) {
           await download(btn),
         );
       }
+      await get("#list button").first().click();
+      assert.match(await btn.innerText(), /Save copy/);
     }
     assert.deepEqual(network, []);
     assert.deepEqual(errors, []);

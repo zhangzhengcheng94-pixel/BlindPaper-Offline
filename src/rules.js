@@ -164,14 +164,25 @@ const patterns = [
     /\b(?:acknowledg[e]?ments?|funded by|funding(?: statement)?|grant (?:no|number)|supported by)\b|致谢|基金项目|基金资助|资助项目/i,
   ],
 ];
-export function context(words = "") {
-  const terms = words
+const canonical = (s) =>
+  s
     .normalize("NFKC")
-    .toLowerCase()
-    .split(/[,，;；\n]/)
-    .map((x) => x.trim())
-    .filter((x) => x.length >= 2)
-    .slice(0, 20);
+    .replace(/[\u200B-\u200D\uFEFF\u00AD\u2060]/g, "")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+export function watchTerms(value) {
+  return [
+    ...new Set(
+      value
+        .split(/[,，;；、\r\n]/)
+        .map((part) => canonical(part).trim())
+        .filter((part) => [...part].length >= 2),
+    ),
+  ];
+}
+export function context(words = "") {
+  const all = watchTerms(words);
+  const terms = all.slice(0, 20);
   const findings = [],
     keys = new Set();
   const add = (code, at) => {
@@ -187,14 +198,18 @@ export function context(words = "") {
     }
   };
   const text = (value, at) => {
-    if (!value || findings.length >= 250) return;
-    const s = value.normalize("NFKC").replace(/[\u200B-\u200D\uFEFF]/g, "");
+    if (!value) return;
+    if (findings.length >= 250) {
+      add("limited", "File");
+      return;
+    }
+    const s = canonical(value);
     for (const [k, r] of patterns) if (r.test(s)) add(k, at);
     if (terms.length) {
-      const lo = s.toLowerCase();
-      if (terms.some((t) => lo.includes(t))) add("custom", at);
+      if (terms.some((t) => s.includes(t))) add("custom", at);
     }
   };
+  if (all.length > 20) add("limited", "Watch list");
   return { findings, add, text, remaining: 96 * 1024 * 1024, entries: 0 };
 }
 export function decode(bytes) {
@@ -209,6 +224,7 @@ export function decode(bytes) {
   return s;
 }
 export function lines(s, ctx, where) {
+  s = s.replace(/\r\n?/g, "\n");
   let n = 0,
     start = 0;
   while (start < s.length) {

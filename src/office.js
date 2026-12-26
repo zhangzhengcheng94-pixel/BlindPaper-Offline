@@ -19,6 +19,17 @@ export function unpack(bytes, ctx) {
     u16(end + 8) !== u16(end + 10)
   )
     throw Error();
+  // ZIP comments may expose an author outside the file contents.
+  function comment(bytes, at) {
+    if (!bytes.length) return;
+    ctx.add("comments", at);
+    try {
+      ctx.text(decode(bytes), at);
+    } catch {
+      ctx.add("manual", at);
+    }
+  }
+  comment(bytes.subarray(end + 22), "ZIP");
   const count = u16(end + 10);
   let off = u32(end + 16);
   if (!count || off + u32(end + 12) !== end) throw Error();
@@ -67,6 +78,8 @@ export function unpack(bytes, ctx) {
         ? blob
         : inflateSync(blob, { out: new Uint8Array(size + 1) });
     if (content.length !== size || crc32(content) !== expected) throw Error();
+    const note = off + 46 + len + u16(off + 30);
+    comment(bytes.subarray(note, note + u16(off + 32)), "ZIP #" + (i + 1));
     result[name] = content;
     off += 46 + len + u16(off + 30) + u16(off + 32);
   }
@@ -80,6 +93,7 @@ function inspectXML(s, name, ctx, where) {
     para = 0,
     joined = "",
     fields = [],
+    tags = [],
     level = 0;
   const props = /^docProps\//i.test(name);
   function flush() {
@@ -91,6 +105,7 @@ function inspectXML(s, name, ctx, where) {
   });
   p.on("opentag", (t) => {
     if (++level > 256) throw Error();
+    tags.push(t.local);
     const key = t.local,
       attrs = Object.values(t.attributes);
     const attr = (k) => attrs.find((a) => a.local === k)?.value;
@@ -152,7 +167,8 @@ function inspectXML(s, name, ctx, where) {
   });
   function onText(v) {
     if (fields.length) fields.at(-1).body += v;
-    if (v.trim()) joined += v;
+    if (v.trim() || /^(?:t|instrText|delText)$/i.test(tags.at(-1) || ""))
+      joined += v;
     if (joined.length > 100000) flush();
   }
   p.on("text", onText);
@@ -162,6 +178,7 @@ function inspectXML(s, name, ctx, where) {
     ctx.text(s, where);
   });
   p.on("closetag", (t) => {
+    tags.pop();
     level--;
     if (["p", "si", "c", "row"].includes(t.local)) flush();
     if (props) {

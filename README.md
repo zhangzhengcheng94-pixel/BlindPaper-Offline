@@ -6,6 +6,12 @@
 
 [Download ZIP · 下载离线包](https://github.com/zhangzhengcheng94-pixel/BlindPaper-Offline/releases/latest) · [中文说明](#中文说明) · [Test notes · 测试记录](docs/TESTS.md)
 
+### 1.0.1 · 离线复查
+
+Changes to watch terms pause report and copy downloads until the next scan. The checker warns about more than 20 distinct terms and checks ZIP comments. Preparing another copy keeps earlier verified copies available until you rescan or clear the list.
+
+修改关键词后请重新检查，再下载报告或副本。超过 20 个不同关键词会提示缩减。检查器新增 ZIP 注释检查，逐个准备副本时保留本轮已经复查的其他副本。
+
 ![English interface using fictional samples](docs/en.png)
 
 ## Get started

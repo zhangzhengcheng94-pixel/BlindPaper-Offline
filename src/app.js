@@ -1,4 +1,4 @@
-import { rules } from "./rules.js";
+import { rules, watchTerms } from "./rules.js";
 const $ = (id) => document.getElementById(id);
 let en = !navigator.language.startsWith("zh");
 const labels = {
@@ -73,6 +73,10 @@ const labels = {
     "超出文件限制。请分批添加，单个文件不得超过 48 MiB。",
     "Selection exceeds limits. Try smaller batches with files up to 48 MiB.",
   ],
+  tooMany: [
+    "最多 20 个不同关键词，请缩减后重新检查。",
+    "Use at most 20 distinct watch terms and rescan.",
+  ],
   unchanged: [
     "关键词已变化，请重新检查。",
     "Watch list changed. Rescan to update results.",
@@ -96,6 +100,7 @@ let items = [],
   selected = 0,
   generation = 0,
   running = false,
+  checkedWords = "",
   worker,
   job,
   stop;
@@ -125,7 +130,10 @@ function check(bytes, name, words, clean) {
       { type: "text/javascript" },
     );
     const url = URL.createObjectURL(workerBlob);
+    let finished = false;
     const finish = (r = { findings: failed }) => {
+      if (finished) return;
+      finished = true;
       clearTimeout(job);
       worker?.terminate();
       worker = null;
@@ -164,7 +172,7 @@ function status(r) {
   );
 }
 function located(f, redacted = false) {
-  const label = redacted && f.at.includes(".") ? "Office" : f.at;
+  const label = redacted && /[./]/.test(f.at) ? "Office" : f.at;
   return en
     ? label
     : label
@@ -176,7 +184,8 @@ function located(f, redacted = false) {
         .replace("Orientation", "方向标记");
 }
 function report() {
-  const rows = ["BlindPaper 1.0.0", t("s2"), t("safe"), ""];
+  if (running || checkedWords !== $("keywords").value) return;
+  const rows = ["BlindPaper 1.0.1", t("s2"), t("safe"), ""];
   for (const [i, { r }] of items.entries()) {
     rows.push("#" + (i + 1) + " · " + status(r));
     for (const f of r.findings)
@@ -198,6 +207,8 @@ function render() {
   $("detail").replaceChildren();
   for (const k of ["add", "rescan", "export", "keywords"])
     $(k).disabled = running;
+  const stale = has && checkedWords !== $("keywords").value;
+  $("export").disabled = running || stale;
   $("summary").textContent =
     items.length +
     (en ? " files" : " 份文件") +
@@ -205,6 +216,7 @@ function render() {
     items.filter((i) => i.r).length +
     (en ? " checked" : " 份已处理");
   if (!has) return;
+  if (stale) $("summary").textContent = t("unchanged");
   items.forEach((it, i) => {
     const b = node("button", it.file.name, i === selected ? "current" : "");
     b.append(node("span", status(it.r)));
@@ -220,7 +232,7 @@ function render() {
   if (!r) return;
   if (r.canClean) {
     const btn = node("button", t(copy ? "save" : "copy"), "btn");
-    btn.disabled = running;
+    btn.disabled = running || stale;
     btn.onclick = () =>
       copy
         ? save(
@@ -273,9 +285,17 @@ async function scan(cleanIndex = -1) {
   if (!onlyLocal || running) return;
   const id = ++generation,
     words = $("keywords").value;
+  if (watchTerms(words).length > 20) {
+    $("notice").textContent = t("tooMany");
+    render();
+    return;
+  }
+  if (cleanIndex >= 0 && checkedWords !== words) return;
+  checkedWords = words;
   running = true;
   $("notice").textContent = "";
-  for (const it of items) {
+  for (const [index, it] of items.entries()) {
+    if (cleanIndex >= 0 && index !== cleanIndex) continue;
     it.copy = null;
     it.after = null;
     if (cleanIndex < 0) it.r = null;
@@ -305,6 +325,10 @@ async function scan(cleanIndex = -1) {
 }
 function add(files) {
   if (!onlyLocal || running || !files.length) return;
+  if (watchTerms($("keywords").value).length > 20) {
+    $("notice").textContent = t("tooMany");
+    return;
+  }
   const all = items.concat(files.map((file) => ({ file })));
   if (
     all.length > 30 ||
@@ -325,6 +349,7 @@ function clear() {
   selected = 0;
   running = false;
   $("keywords").value = "";
+  checkedWords = "";
   $("files").value = "";
   $("notice").textContent = "";
   render();
@@ -349,7 +374,14 @@ $("files").onchange = (e) => {
 };
 $("rescan").onclick = () => scan();
 $("keywords").oninput = () => {
-  if (items.length) $("notice").textContent = t("unchanged");
+  const terms = $("keywords").value;
+  $("notice").textContent =
+    watchTerms(terms).length > 20
+      ? t("tooMany")
+      : items.length && checkedWords !== terms
+        ? t("unchanged")
+        : "";
+  render();
 };
 $("export").onclick = report;
 $("demo").onclick = () =>

@@ -110,3 +110,45 @@ test("sheets, hidden notes, external relationships and unknown utf-8", () => {
   assert(types(c).has("external"));
   assert.throws(() => decode(Uint8Array.of(255, 0, 255)));
 });
+
+test("watch terms span formatted names, normalize spaces, and flag truncation", () => {
+  const c = context("Lin Chen、Other Name");
+  const entries = {
+    ...sample,
+    "word/document.xml": strToU8(
+      '<p><t>Lin</t><t xml:space="preserve"> </t><t>Chen</t></p>',
+    ),
+  };
+  officeScan(entries, "docx", c, "");
+  assert(types(c).has("custom"));
+  const tooMany = context(
+    Array.from({ length: 21 }, (_, i) => "Name" + i).join(","),
+  );
+  assert(types(tooMany).has("limited"));
+  const ok = context(Array(21).fill("Lin Chen").join(","));
+  assert(!types(ok).has("limited"));
+  lines("first\rLin\u00ad  Chen", ok, "");
+  assert.deepEqual(ok.findings, [{ code: "custom", at: "Line 2" }]);
+});
+test("finding cap always reports an incomplete scan", () => {
+  const c = context();
+  for (let i = 0; i < 251; i++) c.text("demo@example.invalid", "Line " + i);
+  assert(types(c).has("limited"));
+  assert(c.findings.length <= 251);
+});
+test("archive and member comments are scanned without retaining private text", () => {
+  const raw = zipSync({
+    "test.md": [strToU8("Hello"), { comment: "demo@example.invalid" }],
+  });
+  const note = strToU8("Example Name");
+  const a = new Uint8Array(raw.length + note.length);
+  a.set(raw);
+  a[raw.length - 2] = note.length;
+  a.set(note, raw.length);
+  const c = context("Example Name");
+  unpack(a, c);
+  assert(types(c).has("comments"));
+  assert(types(c).has("email"));
+  assert(types(c).has("custom"));
+  assert.doesNotMatch(JSON.stringify(c.findings), /Example Name|demo@/);
+});
